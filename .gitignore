@@ -1,0 +1,14 @@
+# Data files - do not commit (per assessment instructions)
+kpi_5min.csv
+cells.csv
+maintenance.csv
+kpi_late.csv
+
+# Generated outputs (can be regenerated)
+__pycache__/
+*.pyc
+.DS_Store
+
+# Generated reports (regenerate with run.py)
+report.json
+report_cr.json

@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night Shift Handover - NOC Console</title>
+<style>
+  :root {
+    --bg: #f4f6f8;
+    --panel: #ffffff;
+    --ink: #14212b;
+    --muted: #5f6f7d;
+    --line: #d8e0e7;
+    --accent: #0b6b88;
+    --accent2: #0f8a6a;
+    --danger: #c0392b;
+    --danger-bg: #fdecea;
+    --warn: #b86a00;
+    --warn-bg: #fff6e5;
+    --ok: #1f8f4e;
+    --ok-bg: #eaf7ef;
+    --planned: #6b7280;
+    --silent: #d1d5db;
+    --down: #d64545;
+    --degraded: #f0a23a;
+    --good: #4caf7d;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--sans); color: var(--ink); background: var(--bg); line-height: 1.45; }
+  .wrap { max-width: 1480px; margin: 0 auto; padding: 20px; }
+  h1, h2, h3 { margin: 0; line-height: 1.2; }
+  h1 { font-size: 28px; letter-spacing: -0.01em; }
+  h2 { font-size: 18px; margin-bottom: 12px; }
+  p { margin: 0; }
+  .muted { color: var(--muted); }
+  .mono { font-family: var(--mono); }
+  .small { font-size: 12px; }
+
+  /* Header */
+  .header {
+    background: linear-gradient(135deg, #132b3a 0%, #1a4a5e 100%);
+    color: #fff;
+    padding: 24px 0;
+    border-bottom: 4px solid #0ea5a0;
+  }
+  .header .wrap { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
+  .header .eyebrow { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #9ec5d4; margin-bottom: 6px; }
+  .header .sub { color: #c9dbe3; margin-top: 6px; font-size: 14px; }
+  .header .meta { text-align: right; font-size: 13px; color: #c9dbe3; }
+  .header .meta .ref { font-family: var(--mono); color: #7ee0d4; font-size: 12px; margin-top: 6px; }
+
+  /* KPI cards */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin: 20px 0; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px 18px; min-width: 0;
+  }
+  .card .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .card .value { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .card .note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .card.danger .value { color: var(--danger); }
+  .card.warn .value { color: var(--warn); }
+  .card.ok .value { color: var(--accent2); }
+
+  /* Panels */
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 18px; margin-bottom: 18px;
+  }
+  .panel-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
+  .panel-header .sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 10px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; background: #fafbfc; position: sticky; top: 0; }
+  tr:hover td { background: #f8fafb; }
+  .num { font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 12px; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600;
+    letter-spacing: 0.02em; white-space: nowrap;
+  }
+  .badge.unplanned { background: var(--danger-bg); color: var(--danger); border: 1px solid #f2c6c2; }
+  .badge.planned { background: #f2f4f6; color: #5f6b76; border: 1px solid #d7dde2; }
+  .badge.sleep { background: #fff3e0; color: #b85c00; border: 1px solid #f2d6a8; }
+
+  /* Filters */
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .filters label { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  .filters select, .filters input {
+    font: 13px var(--sans); padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
+    background: #fff; color: var(--ink); min-width: 140px;
+  }
+  .filters .btn {
+    align-self: flex-end; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px;
+    background: #fff; cursor: pointer; font: 13px var(--sans); color: var(--ink);
+  }
+  .filters .btn:hover { background: #f7f9fa; }
+
+  /* Heatmap */
+  .heatmap-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; max-height: 640px; }
+  .heatmap { border-collapse: separate; border-spacing: 0; font-size: 11px; min-width: 100%; }
+  .heatmap th, .heatmap td { padding: 0; border: none; border-bottom: 1px solid #eef1f4; }
+  .heatmap th { position: sticky; top: 0; background: #fafbfc; z-index: 2; padding: 6px 4px; font-size: 10px; color: var(--muted); text-align: center; border-bottom: 1px solid var(--line); }
+  .heatmap th.cell-col { left: 0; z-index: 3; text-align: left; padding: 6px 8px; min-width: 180px; }
+  .heatmap td.cell-col {
+    position: sticky; left: 0; background: #fff; z-index: 1; padding: 4px 8px;
+    white-space: nowrap; font-family: var(--mono); font-size: 11px; border-right: 1px solid var(--line);
+  }
+  .heatmap tr:hover td.cell-col { background: #f8fafb; }
+  .heatmap .hm-cell {
+    width: 22px; min-width: 22px; height: 22px; display: inline-block;
+    border-radius: 2px; margin: 2px 1px;
+  }
+  .hm-ok { background: #7bcf9a; }
+  .hm-degraded { background: #f2c36a; }
+  .hm-down { background: #e06a6a; }
+  .hm-silent { background: #e3e7eb; }
+  .hm-decom { background: #c9ced3; background-image: repeating-linear-gradient(45deg, transparent, transparent 3px, #b8bec5 3px, #b8bec5 5px); }
+  .hm-legend { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .hm-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 14px; height: 14px; border-radius: 3px; display: inline-block; border: 1px solid rgba(0,0,0,0.06); }
+
+  /* Tooltip */
+  .tooltip {
+    position: fixed; pointer-events: none; background: #1f2d3a; color: #fff; padding: 8px 10px;
+    border-radius: 6px; font-size: 12px; line-height: 1.4; z-index: 100; max-width: 320px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.2); display: none;
+  }
+  .tooltip .t-title { font-weight: 600; margin-bottom: 4px; color: #bfe8f5; }
+
+  /* Evidence */
+  .evidence {
+    font-size: 13px; color: #3e4c59; background: #f8fafb; border: 1px solid #e6ebef;
+    border-radius: 6px; padding: 10px 12px; margin-top: 4px; line-height: 1.55;
+  }
+  .evidence strong { color: var(--ink); }
+
+  /* Footer */
+  .footer { padding: 20px 0 30px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .empty { padding: 24px; text-align: center; color: var(--muted); font-size: 14px; }
+  .count-pill { font-size: 12px; color: var(--muted); font-weight: normal; margin-left: 8px; }
+  .section-note { font-size: 13px; color: var(--muted); margin-bottom: 12px; max-width: 900px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="wrap">
+    <div>
+      <div class="eyebrow">DigiPlus IT &middot; NOC Handover Console</div>
+      <h1>Night shift handover</h1>
+      <div class="sub" id="headerSub">Loading report&hellip;</div>
+    </div>
+    <div class="meta">
+      <div id="headerMeta"></div>
+      <div class="ref" id="headerRef"></div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="kpis" id="kpis">
+    <div class="card"><div class="label">A1 &middot; Clean readings</div><div class="value" id="kpiA1">&mdash;</div><div class="note">After R1 dedup (highest ingest_seq wins)</div></div>
+    <div class="card"><div class="label">A2 &middot; Total traffic</div><div class="value" id="kpiA2">&mdash;</div><div class="note">48 hours, all cells (R3 counter deltas)</div></div>
+    <div class="card danger"><div class="label">A3 &middot; Unplanned incidents</div><div class="value" id="kpiA3">&mdash;</div><div class="note">Site-level, R4/R5/R6</div></div>
+    <div class="card ok"><div class="label">A4 &middot; Mean PRB</div><div class="value" id="kpiA4">&mdash;</div><div class="note">Clean readings, R7 (CHARLIE scaled 0-1&rarr;%)</div></div>
+    <div class="card warn"><div class="label">A5 &middot; Sleeping cells</div><div class="value" id="kpiA5">&mdash;</div><div class="note">Available but no traffic when normally active</div></div>
+    <div class="card" id="cardA6" style="display:none;"><div class="label">A6 &middot; Traffic after CR</div><div class="value" id="kpiA6">&mdash;</div><div class="note">After late rows merged</div></div>
+    <div class="card danger" id="cardA7" style="display:none;"><div class="label">A7 &middot; Incidents after CR</div><div class="value" id="kpiA7">&mdash;</div><div class="note">After late rows + updated rule</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <div>
+        <h2>Incidents <span class="count-pill" id="incCount"></span></h2>
+        <div class="sub">R4: down = avail_sec 0 (missing rows are not down). R5: 2+ consecutive down intervals per cell; same-site overlapping incidents merged. R6: fully inside an IST maintenance window = planned.</div>
+      </div>
+      <div class="filters">
+        <label>Show
+          <select id="incFilter">
+            <option value="all">All incidents</option>
+            <option value="unplanned" selected>Unplanned only</option>
+            <option value="planned">Planned only</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="incTable">
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Site</th>
+            <th>Cluster</th>
+            <th>Start (UTC)</th>
+            <th>End (UTC)</th>
+            <th>Duration</th>
+            <th>Cells affected</th>
+            <th>Ticket / note</th>
+          </tr>
+        </thead>
+        <tbody id="incBody">
+          <tr><td colspan="8" class="empty">Loading&hellip;</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <div>
+        <h2>Cell map over time <span class="count-pill" id="mapCount"></span></h2>
+        <div class="sub">All 480 cells &times; 48 hours. Each column is one hour (12 five-minute slots). Colour shows the worst status in that hour. Hover for detail.</div>
+      </div>
+      <div class="filters">
+        <label>Cluster
+          <select id="mapCluster"><option value="">All clusters</option></select>
+        </label>
+        <label>Vendor
+          <select id="mapVendor">
+            <option value="">All vendors</option>
+            <option value="ALPHA">ALPHA</option>
+            <option value="BRAVO">BRAVO</option>
+            <option value="CHARLIE">CHARLIE</option>
+          </select>
+        </label>
+        <label>Status
+          <select id="mapStatus">
+            <option value="">All cells</option>
+            <option value="has_down">Has any down hour</option>
+            <option value="has_silent">Has silent hour</option>
+            <option value="decommissioned">Decommissioned</option>
+            <option value="sleeping">Sleeping suspects</option>
+          </select>
+        </label>
+        <label>Find cell
+          <input id="mapSearch" type="text" placeholder="e.g. MH6800-2" style="min-width:160px">
+        </label>
+        <button class="btn" id="mapReset" type="button">Reset</button>
+      </div>
+    </div>
+    <div class="heatmap-wrap" id="heatmapWrap">
+      <table class="heatmap" id="heatmap">
+        <thead id="hmHead"></thead>
+        <tbody id="hmBody">
+          <tr><td class="empty" style="padding:24px;">Loading&hellip;</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="hm-legend">
+      <span><span class="swatch hm-ok"></span> OK</span>
+      <span><span class="swatch hm-degraded"></span> Degraded (missing/1 down slot)</span>
+      <span><span class="swatch hm-down"></span> Down (&ge;2 down slots in hour)</span>
+      <span><span class="swatch hm-silent"></span> Silent (no readings in hour)</span>
+      <span><span class="swatch hm-decom"></span> Decommissioned</span>
+      <span class="muted" style="margin-left:auto;">Day 1 = hours 0&ndash;23 &middot; Day 2 = hours 24&ndash;47</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <div>
+        <h2>Sleeping cell suspects <span class="count-pill" id="sleepCount"></span></h2>
+        <div class="sub">Cells that report available (avail_sec &gt; 0) but carry zero traffic for a sustained window on day 2, while the same time on day 1 had normal traffic. A cell that is quiet at the same time every day is not flagged.</div>
+      </div>
+    </div>
+    <div id="sleepBody">
+      <div class="empty">Loading&hellip;</div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div>Night Shift Handover &middot; DigiPlus IT campus assessment &middot; <span class="mono" id="footerRef"></span></div>
+    <div id="footerMeta" class="mono"></div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+<script>
+(function() {
+  'use strict';
+
+  var REPORT = null;
+  var SLEEP_SET = {};
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+  function fmtNum(n) { return Number(n).toLocaleString('en-IN'); }
+  function fmtGb(n) { return Number(n).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+  function fmtPct(n) { return Number(n).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+
+  function slotToHourLabel(h) {
+    // h is 0..47 hours from T0 (2026-12-07 00:00 UTC)
+    var d = new Date(Date.UTC(2026, 11, 7, h, 0, 0));
+    var hh = d.getUTCHours();
+    var dd = d.getUTCDate();
+    var mm = d.getUTCMonth() + 1;
+    // Show date marker at midnight and day boundary
+    if (hh === 0) return (dd + '/12');
+    return String(hh).padStart(2,'0');
+  }
+  function slotToHourTooltip(h) {
+    var d = new Date(Date.UTC(2026, 11, 7, h, 0, 0));
+    var day = (h < 24) ? 'Day 1' : 'Day 2';
+    var ist = new Date(d.getTime() + 5.5*3600*1000);
+    var utcStr = d.toISOString().slice(0,16).replace('T',' ') + ' UTC';
+    var istH = String(ist.getUTCHours()).padStart(2,'0');
+    var istM = String(ist.getUTCMinutes()).padStart(2,'0');
+    var istD = String(ist.getUTCDate()).padStart(2,'0');
+    var istMo = String(ist.getUTCMonth()+1).padStart(2,'0');
+    return day + ' | ' + utcStr + ' | ' + istD+'/'+istMo+' ' + istH + ':' + istM + ' IST';
+  }
+
+  function load() {
+    fetch('/report.json', {cache: 'no-store'})
+      .then(function(r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function(data) {
+        REPORT = data;
+        render();
+      })
+      .catch(function(err) {
+        $('headerSub').textContent = 'Could not load report.json: ' + err.message + '. Run: python3 run.py --serve';
+        $('incBody').innerHTML = '<tr><td colspan="8" class="empty">Report not loaded. Run <span class="mono">python3 run.py</span> first, then refresh.</td></tr>';
+        $('hmBody').innerHTML = '<tr><td class="empty" style="padding:24px">No report loaded.</td></tr>';
+        $('sleepBody').innerHTML = '<div class="empty">No report loaded.</div>';
+      });
+  }
+
+  function render() {
+    var m = REPORT.meta;
+    var a = REPORT.answers;
+    var inc = REPORT.incidents;
+
+    // Header
+    $('headerSub').textContent =
+      'Roll ' + m.roll + ' · ' + m.name + ' · Feed window: 2026-12-07 00:00 UTC → 2026-12-09 00:00 UTC (48h, 576 slots)';
+    $('headerMeta').innerHTML =
+      '<div>Pipeline: <strong>' + fmtNum(m.rows_read) + '</strong> rows streamed &middot; <strong>' + fmtNum(m.clean_rows) + '</strong> clean</div>' +
+      '<div>' + esc(m.kpi_files.join(' + ')) + ' &middot; ' + m.workers + ' workers &middot; min-run ' + m.min_run + ' &middot; ' + m.elapsed_seconds + 's</div>';
+    $('headerRef').textContent = 'handover_ref: ' + (REPORT.handover_ref || '');
+    $('footerRef').textContent = REPORT.handover_ref || '';
+    $('footerMeta').textContent = 'rows/sec=' + (m.rows_per_second || '') + ' | generated ' + (m.generated_at_utc || '');
+
+    // KPIs
+    $('kpiA1').textContent = fmtNum(a.A1_clean_readings);
+    $('kpiA2').textContent = fmtGb(a.A2_total_traffic_gb) + ' GB';
+    $('kpiA3').textContent = fmtNum(a.A3_unplanned_incidents);
+    $('kpiA4').textContent = fmtPct(a.A4_mean_prb_pct) + ' %';
+    $('kpiA5').textContent = fmtNum((a.A5_sleeping_cells || []).length);
+    $('kpiA5').title = (a.A5_sleeping_cells || []).join(', ');
+
+    // Change-request answers (shown when report was run with late rows / new rule)
+    if (a.A6_total_traffic_gb_after_change != null) {
+      $('cardA6').style.display = '';
+      $('kpiA6').textContent = fmtGb(a.A6_total_traffic_gb_after_change) + ' GB';
+    }
+    if (a.A7_unplanned_incidents_after_change != null) {
+      $('cardA7').style.display = '';
+      $('kpiA7').textContent = fmtNum(a.A7_unplanned_incidents_after_change);
+    }
+
+    // Sleeping set for map highlighting
+    (a.A5_sleeping_cells || []).forEach(function(id) { SLEEP_SET[id] = true; });
+
+    renderIncidents();
+    renderHeatmap();
+    renderSleeping();
+  }
+
+  function renderIncidents() {
+    var inc = REPORT.incidents;
+    var filter = $('incFilter').value;
+    var items = inc.items.filter(function(it) {
+      if (filter === 'unplanned') return !it.planned;
+      if (filter === 'planned') return it.planned;
+      return true;
+    });
+    $('incCount').textContent = '(' + items.length + ' shown / ' + inc.total + ' total: ' + inc.unplanned + ' unplanned, ' + inc.planned + ' planned)';
+
+    if (!items.length) {
+      $('incBody').innerHTML = '<tr><td colspan="8" class="empty">No incidents match this filter.</td></tr>';
+      return;
+    }
+    var html = '';
+    items.forEach(function(it) {
+      var badge = it.planned
+        ? '<span class="badge planned">PLANNED</span>'
+        : '<span class="badge unplanned">UNPLANNED</span>';
+      var note = it.planned
+        ? ('Ticket ' + esc(it.ticket || '') + ' (inside approved maintenance window)')
+        : 'No matching approved maintenance window';
+      html += '<tr>' +
+        '<td>' + badge + '</td>' +
+        '<td class="mono">' + esc(it.site_id) + '</td>' +
+        '<td>' + esc(it.cluster) + '</td>' +
+        '<td class="mono">' + esc(it.start_ts) + '</td>' +
+        '<td class="mono">' + esc(it.end_ts) + '</td>' +
+        '<td class="num">' + it.duration_minutes + ' min</td>' +
+        '<td class="mono">' + esc(it.cells_affected.join(', ')) + '</td>' +
+        '<td>' + note + '</td>' +
+      '</tr>';
+    });
+    $('incBody').innerHTML = html;
+  }
+
+  function renderHeatmap() {
+    // Build cluster filter options
+    var clusters = {};
+    REPORT.cells.forEach(function(c) { clusters[c.cluster] = true; });
+    var clusterSel = $('mapCluster');
+    Object.keys(clusters).sort().forEach(function(cl) {
+      var opt = document.createElement('option');
+      opt.value = cl; opt.textContent = cl;
+      clusterSel.appendChild(opt);
+    });
+
+    // Header row
+    var headHtml = '<tr><th class="cell-col">Cell (site &middot; vendor)</th>';
+    for (var h = 0; h < 48; h++) {
+      var label = slotToHourLabel(h);
+      var title = slotToHourTooltip(h);
+      var dayBreak = (h === 24) ? ' style="border-left:2px solid #8aa0b2;"' : '';
+      headHtml += '<th' + dayBreak + ' title="' + esc(title) + '">' + esc(label) + '</th>';
+    }
+    headHtml += '</tr>';
+    $('hmHead').innerHTML = headHtml;
+
+    drawHeatmap();
+
+    $('mapCluster').addEventListener('change', drawHeatmap);
+    $('mapVendor').addEventListener('change', drawHeatmap);
+    $('mapStatus').addEventListener('change', drawHeatmap);
+    $('mapSearch').addEventListener('input', drawHeatmap);
+    $('mapReset').addEventListener('click', function() {
+      $('mapCluster').value = '';
+      $('mapVendor').value = '';
+      $('mapStatus').value = '';
+      $('mapSearch').value = '';
+      drawHeatmap();
+    });
+    $('incFilter').addEventListener('change', renderIncidents);
+  }
+
+  function drawHeatmap() {
+    var cluster = $('mapCluster').value;
+    var vendor = $('mapVendor').value;
+    var statusF = $('mapStatus').value;
+    var q = $('mapSearch').value.trim().toUpperCase();
+
+    var rows = REPORT.cells.filter(function(c) {
+      if (cluster && c.cluster !== cluster) return false;
+      if (vendor && c.vendor !== vendor) return false;
+      if (q && c.cell_id.toUpperCase().indexOf(q) === -1 && c.site_id.toUpperCase().indexOf(q) === -1) return false;
+      if (statusF === 'decommissioned' && c.status_meta !== 'decommissioned') return false;
+      if (statusF === 'sleeping' && !SLEEP_SET[c.cell_id]) return false;
+      if (statusF === 'has_down') {
+        var hasDown = c.hours.some(function(hh) { return hh.status === 'down'; });
+        if (!hasDown) return false;
+      }
+      if (statusF === 'has_silent') {
+        var hasSilent = c.hours.some(function(hh) { return hh.status === 'silent'; });
+        if (!hasSilent) return false;
+      }
+      return true;
+    });
+
+    $('mapCount').textContent = '(' + rows.length + ' of ' + REPORT.cells.length + ' cells)';
+
+    var html = '';
+    rows.forEach(function(c) {
+      var decHour = null;
+      if (c.decommissioned_at) {
+        // decommissioned_at is ISO; convert to hour index
+        var dt = new Date(c.decommissioned_at);
+        var t0 = Date.UTC(2026, 11, 7, 0, 0, 0);
+        decHour = Math.floor((dt.getTime() - t0) / 3600000);
+      }
+      var sleepMark = SLEEP_SET[c.cell_id] ? ' <span class="badge sleep" style="font-size:9px;padding:1px 5px;">SLEEP?</span>' : '';
+      html += '<tr>';
+      html += '<td class="cell-col" title="' + esc(c.cell_id + ' | ' + c.site_id + ' | ' + c.cluster + ' | ' + c.vendor) + '">' +
+        esc(c.cell_id) + sleepMark +
+        '<div style="color:#7a8793;font-size:10px;font-family:var(--sans);">' + esc(c.cluster) + ' &middot; ' + esc(c.vendor) + (c.status_meta === 'decommissioned' ? ' &middot; DECOM' : '') + '</div>' +
+      '</td>';
+      for (var h = 0; h < 48; h++) {
+        var cell = c.hours[h];
+        var cls = 'hm-ok';
+        var label = 'OK';
+        if (cell.status === 'down') { cls = 'hm-down'; label = 'DOWN'; }
+        else if (cell.status === 'degraded') { cls = 'hm-degraded'; label = 'DEGRADED'; }
+        else if (cell.status === 'silent') { cls = 'hm-silent'; label = 'SILENT'; }
+        // decommissioned override
+        if (c.status_meta === 'decommissioned' && decHour !== null && h >= decHour) {
+          cls = 'hm-decom'; label = 'DECOMMISSIONED';
+        }
+        var dayBreak = (h === 24) ? 'border-left:2px solid #8aa0b2;' : '';
+        var tip = esc(c.cell_id) + '||' + h + '||' + label + '||' + cell.vol_mb + '||' + (cell.prb == null ? '' : cell.prb) + '||' + cell.down + '||' + cell.missing;
+        html += '<td style="' + dayBreak + '"><span class="hm-cell ' + cls + '" data-tip="' + tip + '"></span></td>';
+      }
+      html += '</tr>';
+    });
+    $('hmBody').innerHTML = html || '<tr><td colspan="49" class="empty">No cells match the filter.</td></tr>';
+    bindTooltips();
+  }
+
+  function bindTooltips() {
+    var tip = $('tooltip');
+    var cells = document.querySelectorAll('.hm-cell[data-tip]');
+    cells.forEach(function(el) {
+      el.addEventListener('mouseenter', function(e) { showTip(e, el.getAttribute('data-tip')); });
+      el.addEventListener('mousemove', function(e) { moveTip(e); });
+      el.addEventListener('mouseleave', hideTip);
+    });
+  }
+  function showTip(e, data) {
+    var parts = data.split('||');
+    var cellId = parts[0];
+    var hour = parseInt(parts[1], 10);
+    var status = parts[2];
+    var vol = parts[3];
+    var prb = parts[4];
+    var down = parts[5];
+    var missing = parts[6];
+    var tip = $('tooltip');
+    tip.innerHTML = '<div class="t-title">' + esc(cellId) + '</div>' +
+      '<div>' + esc(slotToHourTooltip(hour)) + '</div>' +
+      '<div>Status: <strong>' + esc(status) + '</strong></div>' +
+      '<div>Traffic: ' + esc(vol) + ' MB &middot; PRB: ' + (prb === '' ? 'n/a' : esc(prb) + '%') + '</div>' +
+      '<div>Down slots: ' + esc(down) + ' &middot; Missing: ' + esc(missing) + ' / 12</div>';
+    tip.style.display = 'block';
+    moveTip(e);
+  }
+  function moveTip(e) {
+    var tip = $('tooltip');
+    var x = e.clientX + 14, y = e.clientY + 14;
+    var rect = tip.getBoundingClientRect();
+    if (x + 340 > window.innerWidth) x = e.clientX - 340;
+    if (y + 160 > window.innerHeight) y = e.clientY - 160;
+    tip.style.left = x + 'px';
+    tip.style.top = y + 'px';
+  }
+  function hideTip() { $('tooltip').style.display = 'none'; }
+
+  function renderSleeping() {
+    var items = REPORT.sleeping_cells || [];
+    $('sleepCount').textContent = '(' + items.length + ' suspect' + (items.length === 1 ? '' : 's') + ')';
+    if (!items.length) {
+      $('sleepBody').innerHTML = '<div class="empty">No sleeping cells detected.</div>';
+      return;
+    }
+    var html = '<div class="table-wrap"><table>' +
+      '<thead><tr><th>Cell</th><th>Site</th><th>Cluster</th><th>Vendor</th><th>Suspicious window (IST)</th><th>Duration</th><th>Evidence</th></tr></thead><tbody>';
+    items.forEach(function(s) {
+      html += '<tr>' +
+        '<td class="mono"><strong>' + esc(s.cell_id) + '</strong></td>' +
+        '<td class="mono">' + esc(s.site_id) + '</td>' +
+        '<td>' + esc(s.cluster) + '</td>' +
+        '<td>' + esc(s.vendor) + '</td>' +
+        '<td class="mono">' + esc(s.start_ist) + ' &rarr; ' + esc(s.end_ist) + '<div class="small muted">' + esc(s.start_ts) + ' &rarr; ' + esc(s.end_ts) + ' UTC</div></td>' +
+        '<td class="num">' + s.duration_minutes + ' min<br><span class="small muted">' + s.zero_traffic_slots + ' slots</span></td>' +
+        '<td><div class="evidence">' + esc(s.evidence) + '</div></td>' +
+      '</tr>';
+    });
+    html += '</tbody></table></div>';
+    $('sleepBody').innerHTML = html;
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>
