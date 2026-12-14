@@ -78,6 +78,40 @@ The following cells were identified as potential sleeping cells based on sustain
 
 These are potential sleeping-cell suspects based on the implemented heuristic, rather than definitive proof of a network fault.
 
+## Change Request Results (A6–A7)
+
+The change request was evaluated using the original KPI dataset together with the official late-arriving KPI feed.
+
+### Changes applied
+
+- Integrated late-arriving KPI records from `kpi_late.csv`.
+- Applied the existing R1 deduplication rule, retaining the record with the highest `ingest_seq` for each deduplication key.
+- Updated the incident detection threshold from two to three consecutive down intervals.
+
+### Execution
+
+```bash
+python run.py --kpi kpi_5min.csv kpi_late.csv --min-run 3 --workers 4 --out report_cr.json
+```
+
+### Results
+
+| Metric | Result |
+|---|---:|
+| Total rows read | 278,289 |
+| Clean readings | 272,698 |
+| Total traffic | 70,363.79 GB |
+| Mean PRB utilization | 42.13% |
+| Unplanned incidents | 14 |
+| **A6 — Total traffic after change request** | **70,363.79 GB** |
+| **A7 — Unplanned incidents after change request** | **14** |
+
+The change-request report was generated locally as `report_cr.json`.
+
+The run processes the supplied KPI files together, applying the deduplication logic across their combined records to ensure late-arriving updates are considered.
+
+Input CSV files and generated reports are excluded from version control.
+
 ## Data Dictionary Discrepancy
 
 The supplied data dictionary describes `prb_util` as follows:
@@ -109,7 +143,7 @@ Scaling BRAVO as a ratio would produce an implausible mean PRB utilization of ap
 
 Records are processed based on their interval and sequence information rather than assuming arrival order represents chronological order.
 
-When additional authorized input files are provided, they can be passed through the same deduplication logic.
+Additional KPI files can be passed through the same ingestion and deduplication pipeline.
 
 ### R3 — Traffic calculation
 
@@ -132,6 +166,7 @@ Missing readings are not automatically classified as outages.
 - Default minimum incident duration: two consecutive five-minute down slots.
 - Missing slots break consecutive outage runs.
 - Overlapping incidents from cells belonging to the same site are merged according to the implemented site-level incident logic.
+- The change-request execution uses a three-consecutive-interval threshold.
 
 ### R6 — Maintenance classification
 
