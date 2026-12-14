@@ -3,22 +3,22 @@
     "workers": 1,
     "rows_read": 278183,
     "runs_seconds": [
-      1.087,
-      1.162,
-      1.201
+      6.562,
+      3.916,
+      3.453
     ],
-    "best_seconds": 1.087,
-    "rows_per_second": 255964.9
+    "best_seconds": 3.453,
+    "rows_per_second": 80571.2
   },
   "4": {
     "workers": 4,
     "rows_read": 278183,
     "runs_seconds": [
-      1.001,
-      0.969,
-      0.972
+      3.354,
+      3.425,
+      3.263
     ],
-    "best_seconds": 0.969,
-    "rows_per_second": 287068.2
+    "best_seconds": 3.263,
+    "rows_per_second": 85242.5
   }
 }

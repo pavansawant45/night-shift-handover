@@ -424,5 +424,6 @@ def detect_sleeping_cells(
 
         close_run(run_start, run_len)
 
-    suspects.sort(key=lambda x: (x.start_slot, x.cell_id))
+    # Alphabetical for consistent presentation (set is the same).
+    suspects.sort(key=lambda x: x.cell_id)
     return suspects

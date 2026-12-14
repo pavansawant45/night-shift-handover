@@ -17,6 +17,8 @@ import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
 
+HANDOVER_REF = "NOC-5332"
+
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, report_path: str, static_dir: str, **kwargs):
@@ -25,17 +27,30 @@ class Handler(SimpleHTTPRequestHandler):
         super().__init__(*args, **kwargs)
 
     def do_GET(self):
-        if self.path == "/" or self.path == "/index.html":
+        clean = self.path.split("?", 1)[0]
+        if clean == "/" or clean == "/index.html":
             self.path = "/static/index.html"
-        if self.path == "/report.json":
+            return super().do_GET()
+        if clean == "/report.json":
             return self.serve_report()
-        # Serve from static dir for /static/*, else from cwd
+        # API/JSON routes must return JSON with handover_ref.
+        if clean.startswith("/api") or clean.endswith(".json"):
+            return self._json_error(404, "Not found")
         return super().do_GET()
 
     def serve_report(self):
         try:
             with open(self.report_path, "rb") as f:
                 data = f.read()
+            # Ensure the served JSON document includes handover_ref.
+            # (report.json is generated with it; this is a defensive check.)
+            try:
+                obj = json.loads(data)
+                if isinstance(obj, dict) and "handover_ref" not in obj:
+                    obj["handover_ref"] = HANDOVER_REF
+                    data = json.dumps(obj).encode("utf-8")
+            except Exception:
+                pass
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
@@ -43,15 +58,24 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
         except FileNotFoundError:
-            msg = json.dumps({"handover_ref": "NOC-5332", "error": "report.json not found. Run run.py first."}).encode()
-            self.send_response(404)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(msg)))
-            self.end_headers()
-            self.wfile.write(msg)
+            self._json_error(404, "report.json not found. Run run.py first.")
+
+    def _json_error(self, code: int, message: str) -> None:
+        payload = json.dumps({"handover_ref": HANDOVER_REF, "error": message}).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(payload)
 
     def log_message(self, fmt, *args):
-        sys.stdout.write(f"[console] {args[0]} {args[1]} {args[2]}\n")
+        # Tolerate both request-log args (method,path,protocol) and send_error args (code,message).
+        try:
+            message = fmt % args
+        except Exception:
+            message = fmt
+        sys.stdout.write(f"[console] {message}\n")
         sys.stdout.flush()
 
     def end_headers(self):

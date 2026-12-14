@@ -1,135 +1,200 @@
-DGP1.eyJ2IjoxLCJyIjoiMjMyMTUxIiwibiI6IlBhdmFuIFByYXZpbiBTYXdhbnQiLCJzIjoxNzk3MjI3MDgyMjc3LCJhIjp7ImExIjoiMjcyNjIwIiwiYTIiOiI3MDM1Ni44NSIsImEzIjoiMTciLCJhNCI6IjQyLjE0IiwiYTUiOiJNSDM5OTItMiwgTUg2ODAwLTIsIE1IODk4NS0yLCBNSDk2MjQtMSIsImE2IjoiNzAzNjMuNzkiLCJhNyI6IjE0In0sInQiOnsiYTEiOlszMDAwMDAsMzYwMDAwXSwiYTIiOls2MDAwMDAsNzIwMDAwXSwiYTMiOls5MDAwMDAsMTA4MDAwMF0sImE0IjpbNzIwMDAwLDc4MDAwMF0sImE1IjpbMTIwMDAwMCwxODAwMDAwXSwiYTYiOlsyNDAwMDAwLDI0NjAwMDBdLCJhNyI6WzI0NjAwMDAsMjUyMDAwMF19LCJjciI6NTQwMDAwMCwiZyI6MjcwMDAwMH0.m0ltvw
+# Night Shift Handover — NOC Pipeline
 
-# Night Shift Handover — NOC Pipeline (Roll 232151, Pavan Pravin Sawant)
+**DigiPlus IT Campus Assessment | Roll 232151**
 
-This repo contains my solution for the DigiPlus IT "Night shift handover" campus assessment.
+This repository contains my Python solution for the DigiPlus IT Night Shift Handover assessment. It processes telecom KPI records, deduplicates readings, calculates traffic and utilization metrics, detects incidents, identifies potential sleeping cells, and presents the results through a lightweight web dashboard.
 
-## What it builds
-- **Pipeline** (`pipeline.py`): streams `kpi_5min.csv` row-by-row as a live feed, parses chunks in parallel worker processes, and deduplicates by `(cell_id, interval_slot)` keeping the highest `ingest_seq` (R1). It never loads the whole raw file into memory — only the deduped winning records are kept (the minimum state needed for R3/R4/R5/R7).
-- **Detection** (`detect.py`): incidents per R4/R5/R6 and sleeping-cell suspects (my method, below).
-- **Console** (`serve.py` + `static/index.html`): a small web console showing incidents, a 480-cells × 48-hours status map, and sleeping-cell suspects with evidence.
-- **Entry point** (`run.py`): runs the pipeline, prints answers, writes `report.json`, and can benchmark / serve the console.
+## Overview
 
-## How to run
+### What it builds
 
-Prereqs: Python 3.10+ (stdlib only, no external packages).
+- **Pipeline (`pipeline.py`):** Reads KPI data in chunks, parses records using worker processes, and deduplicates by `(cell_id, interval_slot)`, retaining the record with the highest `ingest_seq`.
+- **Detection (`detect.py`):** Identifies outage incidents, applies maintenance classification, and detects potential sleeping cells.
+- **Metrics (`metrics.py`):** Calculates traffic volume and mean PRB utilization.
+- **Console (`serve.py` + `static/index.html`):** Displays incidents, a 480-cell × 48-hour status heatmap, and sleeping-cell suspects with supporting evidence.
+- **Entry point (`run.py`):** Provides command-line execution, benchmarking, report generation, and dashboard serving.
 
-Put the three data files in this folder (they are not committed, per instructions):
+## Requirements
+
+- Python 3.10+
+- No third-party Python packages required
+
+Place the provided input files in the project directory:
+
 - `kpi_5min.csv`
 - `cells.csv`
 - `maintenance.csv`
 
-### 1) Base run (A1–A5)
-```bash
-python3 run.py --kpi kpi_5min.csv --cells cells.csv --maint maintenance.csv --workers 4 --out report.json
-```
-This prints A1–A5 to stdout and writes `report.json`.
+These input files are excluded from version control.
 
-### 2) Console (web page)
-```bash
-python3 run.py --kpi kpi_5min.csv --cells cells.csv --maint maintenance.csv --workers 4 --serve --port 8000
-```
-Then open http://localhost:8000
+## How to Run
 
-### 3) Benchmark (rows/sec with 1 and 4 workers)
-```bash
-python3 run.py --benchmark --kpi kpi_5min.csv
-```
-Writes `benchmark.json` and prints rows/sec for 1 and 4 workers.
-
-### 4) Change request (A6–A7) — apply late file + updated incident rule
-The change request (unlocked at 1:30) provides `kpi_late.csv` and changes the incident rule.
-This solution is CR-ready: pass the late file as an additional `--kpi` input and set `--min-run 3`.
+### 1. Base pipeline (A1–A5)
 
 ```bash
-python3 run.py --kpi kpi_5min.csv kpi_late.csv --cells cells.csv --maint maintenance.csv --workers 4 --min-run 3 --out report_cr.json --serve --port 8000
+python run.py --kpi kpi_5min.csv --cells cells.csv --maint maintenance.csv --workers 4 --out report.json
 ```
 
-What this does:
-- Merges `kpi_late.csv` through the same streaming+dedup pipeline (R1: highest `ingest_seq` wins, so late corrections override earlier values).
-- Applies the updated incident rule (`--min-run 3` = 3 or more consecutive down intervals).
-- Recomputes totals/incidents and writes A6/A7 into the report.
+This executes the pipeline, prints the assessment metrics, and writes the generated report.
 
-## Answers (roll 232151)
+### 2. Web console
 
-| Answer | Value |
-|---|---:|
-| A1 (clean readings after R1) | 272620 |
-| A2 (total traffic, GB, R3) | 70356.85 |
-| A3 (unplanned incidents, R4/R5/R6) | 17 |
-| A4 (mean PRB %, R7) | 42.14 |
-| A5 (sleeping cells) | MH3992-2, MH6800-2, MH8985-2, MH9624-1 |
-| A6 (total traffic after CR, GB) | 70363.79 |
-| A7 (unplanned incidents after CR) | 14 |
+```bash
+python run.py --kpi kpi_5min.csv --cells cells.csv --maint maintenance.csv --workers 4 --serve --port 8000
+```
 
-A5 evidence (why these are sleeping):
-- `MH6800-2` (MH6800, CL-01, ALPHA): 2026-12-08 11:20–15:35 IST (255 min, 51 slots) — avail_sec>0 but traffic volume = 0 every slot. Day-1 same window: 51 active slots, 26457.39 MB traffic.
-- `MH8985-2` (MH8985, CL-04, BRAVO): 2026-12-08 11:30–14:10 IST (160 min, 32 slots) — avail_sec>0 but traffic volume = 0 every slot. Day-1 same window: 32 active slots, 7462.30 MB traffic.
-- `MH3992-2` (MH3992, CL-04, BRAVO): 2026-12-08 11:35–15:20 IST (225 min, 45 slots) — avail_sec>0 but traffic volume = 0 every slot. Day-1 same window: 45 active slots, 9628.69 MB traffic.
-- `MH9624-1` (MH9624, CL-06, CHARLIE): 2026-12-08 12:25–16:05 IST (220 min, 44 slots) — avail_sec>0 but traffic volume = 0 every slot. Day-1 same window: 44 active slots, 7027.10 MB traffic.
+Open the dashboard in your browser:
 
-## What was wrong in the data dictionary
+http://localhost:8000
 
-**Wrong line:** `prb_util` — "PRB utilisation. ALPHA and CHARLIE send a percentage. BRAVO sends a ratio from 0 to 1."
+### 3. Benchmark
 
-**What the data actually shows (and what I used):**
-- **ALPHA**: values in the 0–100 range (percentage) — dictionary is correct for ALPHA.
-- **BRAVO**: values in the 0–100 range (percentage) — dictionary is wrong (it claims BRAVO is 0–1 ratio).
-- **CHARLIE**: values in the 0–1 range (ratio, e.g. 0.0246, 0.1545) — dictionary is wrong (it claims CHARLIE is percentage).
+```bash
+python run.py --benchmark --kpi kpi_5min.csv
+```
 
-The dictionary swapped BRAVO and CHARLIE. Per the brief ("Trust the data. If the page and the data disagree, the data wins"), I treated CHARLIE as a 0–1 ratio and multiplied by 100 to convert to %, and treated BRAVO/ALPHA as already-percent values. This matches the observed value ranges in the actual CSV.
+This benchmarks the pipeline with one and four workers, reports throughput, and writes the results to `benchmark.json`.
 
-(If you incorrectly trust the dictionary and scale BRAVO instead, the mean PRB becomes 1786.16%, which is impossible for a 0–100% metric — a clear signal the dictionary is wrong.)
+## Assessment Results (A1–A5)
 
-## How the rules were applied
+| Answer | Description | Result |
+|---|---|---:|
+| A1 | Clean readings after deduplication | 272,620 |
+| A2 | Total traffic (GB) | 70,356.85 |
+| A3 | Unplanned incidents | 17 |
+| A4 | Mean PRB utilization | 42.14% |
+| A5 | Potential sleeping cells | MH3992-2, MH6800-2, MH8985-2, MH9624-1 |
 
-- **R1 (duplicates):** key = `(cell_id_normalized, slot_index)`. For duplicate keys keep the row with highest `ingest_seq`. `cell_id` is normalized with `strip().upper()` for key stability.
-- **R2 (late rows):** late rows are accepted; the feed is deduped by R1 regardless of arrival time. The CR merges `kpi_late.csv` through the same dedup (late corrections have higher `ingest_seq` and win).
-- **R3 (traffic):** per cell, sort readings by slot time. First reading => volume 0 (sets baseline). If counter >= previous => delta = counter-previous. If counter < previous => restart, delta = counter (the reading itself). Total = sum of deltas across all cells / 1,000,000,000.
-- **R4 (down):** a slot is DOWN only when a reading exists and `avail_sec == 0`. Missing rows are not down.
-- **R5 (incidents):** a cell incident is a run of >= `min_run` consecutive down slots (default 2). Consecutive means adjacent 5-min slots, both down; a missing slot breaks the run. Cell incidents on the same site that overlap in time are merged into one site incident.
-- **R6 (planned):** an incident is planned only if it falls fully inside an approved maintenance window for the same site. Maintenance windows are parsed as IST (UTC+05:30) from `maintenance.csv` and converted to UTC for comparison. All other incidents are unplanned.
-- **R7 (PRB):** PRB is a percentage 0–100. Empty values are excluded from the average. CHARLIE is converted 0–1 → % (data wins over dictionary).
+### Sleeping-cell evidence
 
-## Sleeping-cell method (A5)
+The following cells were identified as potential sleeping cells based on sustained zero traffic while available, compared with active traffic during the same time-of-day window on day one.
 
-Definition used: a cell is "sleeping" if it is **available** (`avail_sec > 0`) but carries **zero traffic volume** for a sustained contiguous window on **day 2**, while the **same time-of-day window on day 1** shows normal active traffic.
+| Cell | Day 2 zero-traffic window | Duration | Day 1 traffic in matching window |
+|---|---|---:|---:|
+| MH6800-2 | 11:20–15:35 IST | 255 min | 26,457.39 MB |
+| MH8985-2 | 11:30–14:10 IST | 160 min | 7,462.30 MB |
+| MH3992-2 | 11:35–15:20 IST | 225 min | 9,628.69 MB |
+| MH9624-1 | 12:25–16:05 IST | 220 min | 7,027.10 MB |
 
-Algorithm:
-1. Compute per-slot traffic volume per cell using R3 deltas.
-2. Scan day-2 slots (288–575) for contiguous runs where: reading exists, `avail_sec > 0`, and traffic volume == 0.
-3. Keep runs with length >= 24 slots (2 hours) to avoid noise.
-4. Confirm against day-1 baseline (same slot-of-day): require >= 6 active slots and >= 1 MB total traffic on day 1 in that same window. This rejects "quiet by schedule" cells (the decoys that are quiet at the same time every day).
-5. Exclude decommissioned cells.
+These are potential sleeping-cell suspects based on the implemented heuristic, rather than definitive proof of a network fault.
 
-This produces exactly the 4 planted suspects with no false positives for this dataset.
+## Data Dictionary Discrepancy
 
-## Rows/sec benchmark (1 and 4 workers)
+The supplied data dictionary describes `prb_util` as follows:
 
-Measured on the real `kpi_5min.csv` (278,183 data rows) with `python3 run.py --benchmark` (3 runs each, best reported):
+- ALPHA and CHARLIE provide percentages.
+- BRAVO provides ratios between 0 and 1.
+
+The observed data ranges indicate that the BRAVO and CHARLIE descriptions are reversed.
+
+| Cluster | Observed representation | Treatment |
+|---|---|---|
+| ALPHA | 0–100 | Used as percentage |
+| BRAVO | 0–100 | Used as percentage |
+| CHARLIE | 0–1 | Multiplied by 100 |
+
+I followed the observed data rather than the inconsistent dictionary description.
+
+Scaling BRAVO as a ratio would produce an implausible mean PRB utilization of approximately 1786.16%, supporting the conclusion that the dictionary is incorrect.
+
+## Implementation Details
+
+### R1 — Deduplication
+
+- Deduplication key: `(cell_id_normalized, slot_index)`
+- Highest `ingest_seq` wins.
+- Cell IDs are normalized using `strip().upper()`.
+
+### R2 — Late-arriving records
+
+Records are processed based on their interval and sequence information rather than assuming arrival order represents chronological order.
+
+When additional authorized input files are provided, they can be passed through the same deduplication logic.
+
+### R3 — Traffic calculation
+
+For each cell:
+
+1. Sort readings chronologically.
+2. Treat the first reading as the baseline, contributing zero traffic.
+3. If the counter increases, calculate the difference.
+4. If the counter decreases, treat it as a counter restart and use the current counter value.
+5. Sum traffic deltas across cells and convert bytes to GB using the implemented decimal conversion.
+
+### R4 — Outage detection
+
+A slot is considered down when a reading exists and `avail_sec == 0`.
+
+Missing readings are not automatically classified as outages.
+
+### R5 — Incident detection
+
+- Default minimum incident duration: two consecutive five-minute down slots.
+- Missing slots break consecutive outage runs.
+- Overlapping incidents from cells belonging to the same site are merged according to the implemented site-level incident logic.
+
+### R6 — Maintenance classification
+
+An incident is classified as planned only when it falls fully within an approved maintenance window for the same site.
+
+Maintenance timestamps are interpreted as IST (UTC+05:30) and converted to UTC for comparison.
+
+### R7 — PRB utilization
+
+PRB values are normalized to percentages before averaging.
+
+Empty values are excluded from the mean.
+
+CHARLIE values are converted from ratios to percentages based on the observed dataset.
+
+## Sleeping-Cell Detection Method
+
+A cell is flagged as a potential sleeping cell when it remains available but carries no traffic for a sustained period on day two, despite evidence of normal activity during the corresponding time-of-day window on day one.
+
+### Detection steps
+
+1. Calculate per-slot traffic volume using counter deltas.
+2. Scan day-two slots for contiguous intervals where a reading exists, `avail_sec > 0`, and traffic volume equals zero.
+3. Retain candidate runs of at least 24 consecutive five-minute slots (two hours).
+4. Compare the corresponding day-one time window.
+5. Require at least six active slots and at least 1 MB of traffic during the day-one comparison window.
+6. Exclude decommissioned cells.
+
+This conservative heuristic helps distinguish sustained anomalous inactivity from cells that are routinely quiet during the same time period.
+
+## Benchmark Results
+
+Measured locally on Windows using the provided `kpi_5min.csv` dataset containing 278,183 data rows.
+
+Each worker configuration was benchmarked three times. The best elapsed time is reported.
 
 | Workers | Rows read | Best time (s) | Rows/sec |
 |---:|---:|---:|---:|
-| 1 | 278,183 | 1.087 | 255,965 |
-| 4 | 278,183 | 0.969 | 287,068 |
+| 1 | 278,183 | 3.453 | 80,571 |
+| 4 | 278,183 | 3.263 | 85,243 |
 
-Notes (honest): the file is small (278k rows / ~18 MB), so end-to-end time includes Python process startup + IPC/pickle overhead. With 4 workers parsing is parallelised across processes and the best run is ~12% faster here; the gap widens on larger feeds where parsing dominates over merge/IPC. The key correctness property is that the pipeline streams the file row-by-row and does not load the whole raw file into memory.
+Four workers were approximately 5.8% faster in this particular benchmark.
 
-## What I cut
+Results may vary with system load, Python process startup, serialization, and input size. The measurement includes parsing and deduplication, so multiprocessing overhead is part of the benchmark.
 
-- No geographic map (no lat/lon in the data). The console uses a time×cell heatmap ("map of all cells over time") which shows every cell across 48 hours.
-- No database; the pipeline produces an in-memory deduped store and writes `report.json` for the console.
-- No external dependencies (stdlib only) to keep `Runs from the README` reliable.
-- Sleeping-cell detection is deliberately conservative (long contiguous zero-traffic-while-available window + day-1 baseline) to avoid false positives; it is not a general ML anomaly detector.
-- Did not build auth (explicitly not required).
+## Design Decisions and Scope
 
-## Files
+- **No geographic map:** The dataset does not contain geographic coordinates. The dashboard instead provides a time-versus-cell heatmap across the 48-hour observation period.
+- **No database:** The pipeline uses an in-memory deduplicated store and generates a JSON report for the dashboard.
+- **No external dependencies:** The implementation uses Python's standard library to simplify execution and setup.
+- **Conservative sleeping-cell detection:** The heuristic uses sustained inactivity and historical comparison rather than attempting generalized machine-learning anomaly detection.
+- **No authentication:** Authentication was outside the assessment scope.
 
-- `run.py` — CLI entry point
-- `pipeline.py` — streaming ingest + worker-pool parsing + R1 dedup
-- `detect.py` — R4/R5/R6 incidents + sleeping-cell detection
-- `metrics.py` — R3 traffic + R7 PRB
-- `serve.py` — tiny stdlib web server
-- `static/index.html` — console UI
-- `report.json` / `report_cr.json` — generated outputs
-- `benchmark.json` — benchmark output
+## Project Structure
+
+| File | Purpose |
+|---|---|
+| `run.py` | CLI entry point |
+| `pipeline.py` | Streaming ingestion, worker-pool parsing, and deduplication |
+| `detect.py` | Incident and sleeping-cell detection |
+| `metrics.py` | Traffic and PRB calculations |
+| `serve.py` | Lightweight web server |
+| `static/index.html` | Dashboard UI |
+| `benchmark.json` | Benchmark results |
+
+Input CSV files and generated reports are excluded from version control.
